@@ -1,0 +1,48 @@
+ifconfig command: The ifconfig command will print info about the system on the terminal.
+This is useful because if you want to connect via an ip address this is probably the 
+easiest way to get it.
+
+example: ifconfig (it can be typed in just as is) 
+
+for obvious reasons i will not copy and paste the system information here
+
+
+
+
+
+
+
+
+Sort command:The sort command will sort by alphabetical order vertically in the terminal.
+This command is useful because you can see the content of a file and search through it
+easily.
+
+example: sort command_summaries.txt
+
+does on the terminal. This is helpful because if you dont know what a command is used for
+easiest way to get it.
+easily.
+example: ifconfig (it can be typed in just as is) 
+example: sort some_file_you_want_to_sort.txt
+example: whatis sudo
+for obvious reasons i will not copy and paste the system information here
+ifconfig command: The ifconfig command will print info about the system on the terminal.
+it can easily be found.
+Sort command:The sort command will sort by alphabetical order vertically in the terminal.
+This command is useful because you can see the content of a file and search through it
+This is useful because if you want to connect via an ip address this is probably the 
+whatis command:The whatis command will print out a small explaination on what the command
+
+
+
+
+
+
+whatis command:The whatis command will print out a small explaination on what the command
+does on the terminal. This is helpful because if you dont know what a command is used for
+it can easily be found.
+
+example: whatis sudo
+
+sudo (8)             - execute a command as another user
+
