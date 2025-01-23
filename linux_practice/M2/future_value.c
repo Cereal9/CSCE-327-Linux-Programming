@@ -1,4 +1,4 @@
-/*-------------------------------------------------------------------
+/*------------------------------------------------------------------
 |
 |
 |       NAME        : Cesar Real
@@ -12,26 +12,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
+#include <ctype.h>
 
 
 double future_value_calc(double monthly_investment, double interest_rate, int years, int n){
     return monthly_investment * ((pow(1 + interest_rate / n, n * years) - 1) / (interest_rate / n)) * (1 + interest_rate / n);
 }
 
-
-
-int error_handling(int argc, char *argv[]){
-    if(argc < 4){
-        printf("Usage: %s <Monthly Investment> <Yearly Interest Rate> <Years>\n", argv[0]);
-        printf("\n");
-        printf("Monthly-Investment: numeric value in range [1, 1000] representing the amount invested each month.");
-        printf("Annual-Interest-Rate: decimal value in range [1, 15] representing the annual interest rate.");
-        printf("Number-of-Years: integer value in range [1, 50] representing the investment in years.");
-        return 1;
-    }
-    return 0;
-
-}
 
 
 void info_results(double monthly_investment, double interest_rate, int years, double future_return, double arr[][2]){
@@ -41,7 +28,7 @@ void info_results(double monthly_investment, double interest_rate, int years, do
     printf("Future value after %d years is $%.2f.\n", years, future_return);
 
     printf("%-8s %-15s %s\n", "Year", "Accum Interest", "Value");
-    printf("================================\n");   
+    printf("%-8s %-15s %s", "====","==============", "=====\n");   
     for (int i = 0 ; i<years ; i++){
         printf("%d \t", i+1);
         for (int j = 0 ; j < 2 ; j++){
@@ -53,12 +40,91 @@ void info_results(double monthly_investment, double interest_rate, int years, do
 }
 
 
+int is_valid_double(const char *str) {
+    // Check if the string is NULL or empty
+    if (str == NULL || *str == '\0') {
+        return 0;
+    }
+
+    char *endptr;
+
+    // Use strtod to attempt conversion
+    strtod(str, &endptr);
+
+    // Check if endptr points to the end of the string
+    if (*endptr != '\0' && *endptr != '\n') {
+        return 0;
+    }
+
+    return 1; // Valid double
+}
+
+int is_valid_integer(const char *str) {
+    // Check if the string is empty or NULL
+    if (str == NULL || *str == '\0') {
+        return 0;
+    }
+
+    // Handle optional leading '+' or '-'
+    if (*str == '+' || *str == '-') {
+        str++;
+    }
+
+    // Check that all remaining characters are digits
+    while (*str) {
+        if (!isdigit((unsigned char)*str)) {
+            return 0;
+        }
+        str++;
+    }
+
+    return 1; // Valid integer
+}
+
+void error_handling(int argc, char *argv[]){
+    if(argc < 4 && ( !(is_valid_integer(argv[1])) || is_valid_double(argv[2])|| is_valid_integer(argv[3]))){
+        fprintf(stderr ,"Usage: %s <Monthly Investment> <Yearly Interest Rate> <Years>\n", argv[0]);
+        printf("\n");
+        printf("Monthly-Investment: numeric value in range [1, 1000] representing the amount invested each month.\n");
+        printf("Annual-Interest-Rate: decimal value in range [1, 15] representing the annual interest rate.\n");
+        printf("Number-of-Years: integer value in range [1, 50] representing the investment in years.\n");
+    }
+
+}
+
+int input_validation( char *argv[]){
+
+    if (!is_valid_integer(argv[1])){
+        printf("Error: Invalid input for monthly investment.\n");
+        return 1;
+    }
+
+    else if (! is_valid_double(argv[2])){
+        printf("Error: Invalid input for interest rate.\n");
+        return 1;
+    }
+
+    else if (! is_valid_integer(argv[3])){
+        printf("Error: Invalid input for years.\n");
+        return 1;
+    }
+    else {
+        return 0;
+    }
+    
+
+}
 
 
 
 int main(int argc, char *argv[]) {
 
-    error_handling(argc,argv);
+    
+    if (input_validation(argv)==1){
+        error_handling(argc,argv);
+        return 1;
+    }
+
 
     char *stopstring;
     int n = 12;
