@@ -32,12 +32,23 @@ int error_handling(int argc, char *argv[]){
     return 0;
 
 }
-void info_results(double monthly_investment, double interest_rate, int years, double future_return){
+
+
+void info_results(double monthly_investment, double interest_rate, int years, double future_return, double arr[][2]){
     printf("Monthly Investment: $%.2f\n", monthly_investment);
     printf("Yearly Interest Rate: %.2f%%\n", interest_rate * 100);
     printf("Years: %d\n", years);
-    printf("Future value after %d years is $ %.2f.\n", years, future_return);
+    printf("Future value after %d years is $%.2f.\n", years, future_return);
 
+    printf("%-8s %-15s %s\n", "Year", "Accum Interest", "Value");
+    printf("================================\n");   
+    for (int i = 0 ; i<years ; i++){
+        printf("%d \t", i+1);
+        for (int j = 0 ; j < 2 ; j++){
+            printf(" %-10.2f \t", arr[i][j]);
+        }
+        printf("\n");
+    }
     
 }
 
@@ -55,15 +66,14 @@ int main(int argc, char *argv[]) {
     double interest_rate = strtod(argv[2], &stopstring) / 100;
     int years = strtol(argv[3],&stopstring,10);
     double future_return = future_value_calc(monthly_investment, interest_rate, years, n);
-    int results_storage[years][2];
-
-    info_results(monthly_investment, interest_rate, years, future_return);
+    double results_storage[years][2];
 
     for (int i = 0; i < years ; i++){
         results_storage[i][0]=future_value_calc(monthly_investment, interest_rate, i+1, n) - (i+1)*n*100;
         results_storage[i][1]=future_value_calc(monthly_investment, interest_rate, i+1, n);
-        //printf("%d \t %.2f \t %.2f \n", i+1, (future_value_calc(monthly_investment, interest_rate, i+1, n) - (i+1)*n*100), future_value_calc(monthly_investment, interest_rate, i+1, n));
     }
+
+    info_results(monthly_investment, interest_rate, years, future_return, results_storage);
 
 
 
