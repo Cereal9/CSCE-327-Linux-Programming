@@ -14,8 +14,8 @@
 #include <math.h>
 #include <ctype.h>
 
-//#define EXIT_SUCCESS 1;
-//#define EXIT_FAILURE 0;
+#define EXIT_SUCCESS 0
+#define EXIT_FAILURE 1
 
 
 double future_value_calc(double monthly_investment, double interest_rate, int years, int n){
@@ -45,7 +45,7 @@ void info_results(double monthly_investment, double interest_rate, int years, do
 
 int is_valid_double(const char *str) {
     if (str == NULL || *str == '\0') {
-        return 0;
+        return EXIT_SUCCESS;
     }
 
     char *endptr;
@@ -53,16 +53,16 @@ int is_valid_double(const char *str) {
     strtod(str, &endptr);
 
     if (*endptr != '\0' && *endptr != '\n') {
-        return 0;
+        return EXIT_SUCCESS;
     }
 
-    return 1; 
+    return EXIT_FAILURE; 
 
 }
 
 int is_valid_integer(const char *str) {
     if (str == NULL || *str == '\0') {
-        return 0;
+        return EXIT_SUCCESS;
     }
 
     //might not need this
@@ -73,12 +73,12 @@ int is_valid_integer(const char *str) {
     // Check if the rest of the characters are valid
     while (*str) {
         if (!isdigit((unsigned char)*str)) {
-            return 0;
+            return EXIT_SUCCESS;
         }
         str++;
     }
 
-    return 1;
+    return EXIT_FAILURE;
 }
 
 void error_handling(char *argv[]){
@@ -97,22 +97,22 @@ int input_validation(char *argv[]){
     if (!is_valid_integer(argv[1])){
         printf("Error: Invalid input for monthly investment.\n");
         error_handling(argv);
-        return 1;
+        return EXIT_FAILURE;
     }
 
     else if (!is_valid_double(argv[2])){
         printf("Error: Invalid input for interest rate.\n");
         error_handling(argv);
-        return 1;
+        return EXIT_FAILURE;
     }
 
     else if (!is_valid_integer(argv[3])){
         printf("Error: Invalid input for years.\n");
         error_handling(argv);
-        return 1;
+        return EXIT_FAILURE;
     }
     else {
-        return 0;
+        return EXIT_SUCCESS;
     }
     
 
@@ -121,18 +121,18 @@ int input_validation(char *argv[]){
 
 int range_validation(double monthly_investment, double interest_rate, int years){
     if (monthly_investment > 1000 || monthly_investment < 1){
-        return 1;
+        return EXIT_FAILURE;
 
     }
     if (interest_rate > 15 || monthly_investment < 1){
-        return 1;
+        return EXIT_FAILURE;
 
     }
     if (years > 50 || monthly_investment < 1){
-        return 1;
+        return EXIT_FAILURE;
 
     }
-    return 0;
+    return EXIT_SUCCESS;
 }
 
 
@@ -141,11 +141,11 @@ int main(int argc, char *argv[]) {
 
     if(argc < 4){
         error_handling(argv);
-        return 1;
+        return EXIT_FAILURE;
     }
     
     if (input_validation(argv)==1){
-        return 1;
+        return EXIT_FAILURE;
     }
 
 
@@ -159,7 +159,7 @@ int main(int argc, char *argv[]) {
 
     if (range_validation(monthly_investment, interest_rate, years) == 1){
         error_handling(argv);
-        return 1;
+        return EXIT_FAILURE;
     }
 
     for (int i = 0; i < years ; i++){
@@ -172,5 +172,5 @@ int main(int argc, char *argv[]) {
 
 
 
-    return 0;
+    return EXIT_SUCCESS;
 }
