@@ -4,8 +4,6 @@
 
 
 
-
-
 int main(void){
     printf("malloc_stats test driver \n");
     malloc_stats();
