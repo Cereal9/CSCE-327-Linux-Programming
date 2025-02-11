@@ -7,7 +7,7 @@
 #
 # From: Ch 4 : Dynamic Memory Allocation
 #----------------------------------------------------------------------
-ALL := mallocmax mallocmax_dbg mallocmax32    \
+ALL := mallocmax mallocmax_dbg     \
   show_curbrk show_curbrk_dbg                 \
   malloc_brk_test malloc_brk_test_dbg         \
   mlock_try mlock_try_dbg                     \
@@ -31,7 +31,7 @@ CB_FILES := *.[ch]
 
 common.o: ../common.c ../common.h
 	${CC} ${CFLAGS} -c ../common.c -o common.o
-	${CC} ${CFLAGS} -m32 -c ../common.c -o common32.o
+#	${CC} ${CFLAGS} -m32 -c ../common.c -o common32.o
 common_arm.o: ../common.c ../common.h
 	${CCARM} ${CFLAGS} -c ../common.c -o common_arm.o
 common_dbg.o: ../common.c ../common.h
@@ -39,7 +39,7 @@ common_dbg.o: ../common.c ../common.h
 
 mallocmax: common.o mallocmax.o
 	${CC} ${CFLAGS} -o mallocmax mallocmax.c common.o -lm
-	${CC} ${CFLAGS} -m32 -o mallocmax32 mallocmax.c common32.o -lm
+#	${CC} ${CFLAGS} -m32 -o mallocmax32 mallocmax.c common32.o -lm
 mallocmax_dbg.o: mallocmax.c
 	${CC} ${CFLAGS_DBG} -c mallocmax.c -o mallocmax_dbg.o
 mallocmax_dbg: mallocmax_dbg.o common_dbg.o
