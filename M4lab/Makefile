@@ -1,26 +1,38 @@
-CC=gcc
-CFLAGS=-g -ggdb -gdwarf-4 -O0 -Wall -Wextra -DUNIT_TEST
-LIBS=-lcmocka
+CC = gcc
+CFLAGS = -Wall -Wextra -g -ggdb -gdwarf-4 -O0
+TEST_CFLAGS = $(CFLAGS) -DUNIT_TEST
+LIBS = -lcmocka
 
-all: test_input
+all: input_main test_input
 
-test_input: input.o test_input.o
-	@echo "\nLink step:"
-	gcc $(LDFLAGS) -o test_input test_input.o input.o $(LIBS) 
+# Compile input.c normally for input_main
+input_main.o: input.c
+	$(CC) $(CFLAGS) -c input.c -o input_main.o
 
+# Compile input.c with UNIT_TEST defined for test_input
 input.o: input.c
-	gcc $(CFLAGS) -c input.c
+	$(CC) $(TEST_CFLAGS) -c input.c -o input.o
 
-test_list.o: test_input.c
-	gcc $(CFLAGS) -c test_input.c
+# Compile test_input.c
+test_input.o: test_input.c
+	$(CC) $(CFLAGS) -c test_input.c -o test_input.o
 
+# Build input_main executable
+input_main: input_main.o
+	$(CC) -o input_main input_main.o
+
+# Build test_input executable
+test_input: test_input.o input.o
+	$(CC) -o test_input test_input.o input.o $(LIBS)
+
+# Run tests
 test: test_input
-	@echo
+	@echo "\nRunning tests..."
 	./test_input
 
+# Clean rule
 clean:
-	@echo
-	rm -fv test_input *.o
-	@echo
+	@echo "Cleaning up..."
+	rm -fv input_main test_input *.o
 
-.PHONY: all clean
+.PHONY: all clean test
