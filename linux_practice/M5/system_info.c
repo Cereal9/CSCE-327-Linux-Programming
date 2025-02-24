@@ -3,7 +3,9 @@
 #include <string.h>
 #include <unistd.h>
 
-#define BUFFER_SIZE 256
+#define BUFFER_SIZE 256  // Defines the buffer size for reading lines from files. 
+                         // It only reads 256 bits from a given file and
+                         // Also limits the amount of bits/data read from a file
 
 
 void get_hostname() {
