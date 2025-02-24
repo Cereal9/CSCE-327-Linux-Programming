@@ -1,12 +1,11 @@
 CC = gcc
 CFLAGS = -Wall -Wextra -O2
-TARGET = system_info
-SRC = system_info.c
 
-all: $(TARGET)
+
+all: system_info
 
 $(TARGET): $(SRC)
-	$(CC) $(CFLAGS) $(SRC) -o $(TARGET)
+	$(CC) $(CFLAGS) system_info.c -o system_info
 
 clean:
-	rm -f $(TARGET)
+	rm -f system_info
