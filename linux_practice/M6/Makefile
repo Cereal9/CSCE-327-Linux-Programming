@@ -2,18 +2,18 @@ CC = gcc
 CFLAGS = -Wall -Wextra -g
 TARGET = setuid_demo
 
-all: $(TARGET)
+all: setuid_demo
 
-$(TARGET): setuid_demo.c
-	$(CC) $(CFLAGS) $< -o $@
+setuid_demo: setuid_demo.c
+	$(CC) $(CFLAGS) setuid_demo.c -o setuid_demo
 
 clean:
-	rm -f $(TARGET)
+	rm -f setuid
 
 test: all
 	@echo "Setting up setuid-root permissions..."
-	sudo chown root $(TARGET)
-	sudo chmod u+s $(TARGET)
-	ls -l $(TARGET)
+	sudo chown root setuid_demo
+	sudo chmod u+s setuid_demo
+	ls -l setuid_demo
 	@echo "Running the program as a non-root user..."
-	./$(TARGET)
+	./setuid_demo

@@ -18,28 +18,24 @@
 int main() {
     PRINT_IDS("t0: Running with root privileges");
 
-    // Drop privileges temporarily
     if (seteuid(getuid()) == -1) {
         perror("seteuid");
         exit(EXIT_FAILURE);
     }
     PRINT_IDS("t1: Dropped privileges temporarily");
 
-    // Restore privileges
     if (seteuid(0) == -1) {
         perror("seteuid");
         exit(EXIT_FAILURE);
     }
     PRINT_IDS("t2: Restored privileges");
 
-    // Drop privileges again
     if (seteuid(getuid()) == -1) {
         perror("seteuid");
         exit(EXIT_FAILURE);
     }
     PRINT_IDS("t3: Dropped privileges again");
 
-    // Permanently drop privileges
     printf("t4: Permanently dropping privileges...\n");
     if (setresuid(getuid(), getuid(), getuid()) == -1) {
         perror("setresuid");
@@ -47,7 +43,6 @@ int main() {
     }
     PRINT_IDS("t4: After permanent drop");
 
-    // Attempt to restore privileges
     printf("t5: Attempting to restore privileges...\n");
     if (seteuid(0) == -1) {
         perror("t5: Failed to restore privileges");
