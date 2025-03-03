@@ -8,7 +8,7 @@ setuid_demo: setuid_demo.c
 	$(CC) $(CFLAGS) setuid_demo.c -o setuid_demo
 
 clean:
-	rm -f setuid
+	rm -f setuid_demo
 
 test: all
 	@echo "Setting up setuid-root permissions..."
