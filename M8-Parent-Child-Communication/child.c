@@ -27,19 +27,7 @@ static int running_sum = 0;
 
 
 
-/**
- * sigtstp_handler - Handles the SIGTSTP signal in the child process.
- * 
- * @signo: Signal number (unused).
- * 
- * This signal handler is triggered when the child process receives SIGTSTP.
- * It performs the following action:
- * - Ignores the `signo` parameter.
- * - Sets the `sigtstp_received` flag to notify the main loop that SIGTSTP has been received.
- * 
- * The child process can check this flag in its main execution loop to take appropriate action 
- * when SIGTSTP is received.
- */
+
 void sigtstp_handler(int signo) {
     (void)signo;
     sigtstp_received = 1;
@@ -49,23 +37,7 @@ void sigtstp_handler(int signo) {
 
 
 
-/**
- * sigusr2_handler - Handles the SIGUSR2 signal in the child process.
- * 
- * @signo: Signal number (unused).
- * @info: Pointer to a siginfo_t structure containing signal details.
- * @context: Pointer to a context structure (unused).
- * 
- * This signal handler is triggered when the child process receives SIGUSR2.
- * It performs the following actions:
- * - Ignores the `signo` and `context` parameters.
- * - Checks if the signal was sent by the parent process (`parent_pid`).
- * - If the signal is from the parent, sets the `sigusr2_received` flag to notify
- *   the main loop that SIGUSR2 has been received.
- * 
- * The child process can check this flag in its main execution loop to respond
- * accordingly.
- */
+
 void sigusr2_handler(int signo, siginfo_t *info, void *context) {
     (void)signo;
     (void)context;
@@ -78,19 +50,7 @@ void sigusr2_handler(int signo, siginfo_t *info, void *context) {
 
 
 
-/**
- * sigterm_handler - Handles the SIGTERM signal.
- * 
- * @signo: Signal number (unused).
- * 
- * This signal handler is triggered when the process receives SIGTERM.
- * It performs the following action:
- * - Ignores the `signo` parameter.
- * - Sets the `sigterm_received` flag to notify the main loop that SIGTERM has been received.
- * 
- * The process can check this flag in its main execution loop to perform cleanup 
- * and exit gracefully when SIGTERM is received.
- */
+
 void sigterm_handler(int signo) {
     (void)signo;
     sigterm_received = 1;
@@ -101,24 +61,7 @@ void sigterm_handler(int signo) {
 
 
 
-/**
- * setup_signal_handlers - Configures signal handlers for SIGTSTP, SIGUSR2, and SIGTERM.
- * 
- * This function sets up signal handlers for three signals in the child process:
- * 
- * 1. SIGTSTP: Uses `sigtstp_handler` with a basic handler (`sa_handler`).
- * 2. SIGUSR2: Uses `sigusr2_handler` and provides additional signal information 
- *    via `sa_sigaction` (SA_SIGINFO flag is set).
- * 3. SIGTERM: Uses `sigterm_handler` with a simple handler (`sa_handler`).
- * 
- * For each signal:
- * - The signal mask is initialized with `sigemptyset` to ensure no signals are blocked.
- * - The `sigaction` function registers the handler, and if it fails, an error 
- *   message is printed using `perror()`, followed by program termination.
- * 
- * This setup ensures proper handling of signals in the child process, allowing it
- * to respond to external termination, parent signals, and suspend requests.
- */
+
 void setup_signal_handlers() {
     struct sigaction sa_tstp, sa_usr2, sa_term;
 
