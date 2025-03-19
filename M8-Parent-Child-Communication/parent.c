@@ -28,7 +28,7 @@ static volatile sig_atomic_t sigchld_received = 0;
 static int received_sum = 0;
 
 
-/**
+/*
  * sigusr1_handler - Handles the SIGUSR1 signal from the child process.
  * 
  * @signo: Signal number (unused).
@@ -47,7 +47,7 @@ static int received_sum = 0;
 void sigusr1_handler(int signo, siginfo_t *info, void *context) {
     (void)signo;
     (void)context;
-    if (info->si_pid == child_pid && info->si_code == SI_QUEUE) {
+    if (info->si_pid == child_pid && info->si_code == SI_QUEUE) { //info is a pointer to a structure that has extra information about the signal. (EX. where the signal came from)
         received_sum = info->si_value.sival_int;
         sigusr1_received = 1;
     }
@@ -55,7 +55,7 @@ void sigusr1_handler(int signo, siginfo_t *info, void *context) {
 
 
 
-/**
+/*
  * sigusr2_handler - Handles the SIGUSR2 signal.
  * 
  * @signo: Signal number (unused).
@@ -74,7 +74,7 @@ void sigusr2_handler(int signo) {
 
 
 
-/**
+/*
  * sigchld_handler - Handles the SIGCHLD signal.
  * 
  * @signo: Signal number (unused).
@@ -91,14 +91,14 @@ void sigusr2_handler(int signo) {
  */
 void sigchld_handler(int signo) {
     (void)signo;
-    while (waitpid(-1, NULL, WNOHANG) > 0);  // Reap all terminated child processes
-    sigchld_received = 1;  // Notify main loop
+    while (waitpid(-1, NULL, WNOHANG) > 0);
+    sigchld_received = 1;
 }
 
 
 
 
-/**
+/*
  * setup_signal_handlers - Configures signal handlers for SIGUSR1, SIGUSR2, and SIGCHLD.
  *
  * This function sets up signal handlers for three signals:
@@ -119,10 +119,11 @@ void sigchld_handler(int signo) {
 void setup_signal_handlers() {
     struct sigaction sa_usr1, sa_usr2, sa_chld;
 
-    sa_usr1.sa_sigaction = sigusr1_handler;
+    sa_usr1.sa_sigaction = sigusr1_handler; //tells the OS to call sigusr1_handler when SIGUSR1 arrives. similary to the rest of the handlers
     sa_usr1.sa_flags = SA_SIGINFO;
     sigemptyset(&sa_usr1.sa_mask);
-
+    
+    //Checking status of SIGUSR1
     if (sigaction(SIGUSR1, &sa_usr1, NULL) == -1) {
         perror("sigaction SIGUSR1");
         exit(EXIT_FAILURE);
@@ -132,6 +133,7 @@ void setup_signal_handlers() {
     sa_usr2.sa_flags = 0;
     sigemptyset(&sa_usr2.sa_mask);
 
+    //Checking status of SIGUSR2
     if (sigaction(SIGUSR2, &sa_usr2, NULL) == -1) {
         perror("sigaction SIGUSR2");
         exit(EXIT_FAILURE);
@@ -141,6 +143,7 @@ void setup_signal_handlers() {
     sa_chld.sa_flags = SA_NOCLDSTOP;
     sigemptyset(&sa_chld.sa_mask);
     
+    //Checking status of SIGCHLD
     if (sigaction(SIGCHLD, &sa_chld, NULL) == -1) {
         perror("sigaction SIGCHLD");
         exit(EXIT_FAILURE);
@@ -156,12 +159,14 @@ int main() {
     setup_signal_handlers();
     
     child_pid = fork();
+    //Checking if child process is sucessful
     if (child_pid == -1) {
         perror("fork failed");
         exit(EXIT_FAILURE);
     }
 
-
+    //Two process are executing at the same time however, one process recieves the child PID and
+    //the child process receives a 0. So in the child process it will exect the second part of this if statement
     if (child_pid > 0) { // Parent Process
         printf("Parent: fork-exec sucessful. Child pid (%d)\n", child_pid);
         while (!sigchld_received) {
@@ -176,7 +181,7 @@ int main() {
                     perror("kill SIGUSR2");
                 }
             }
-
+            //need to check this if statement
             if (sigusr2_received) {
                 printf("Parent: Child acknowledged receipt.\n");
                 sigusr2_received = 0;

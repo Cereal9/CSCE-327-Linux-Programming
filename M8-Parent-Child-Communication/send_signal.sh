@@ -1,5 +1,7 @@
 #!/bin/bash
 
+#Note: you need to give this file execution rights
+
 # Find the child process automatically
 CHILD_PID=$(pgrep -P $(pgrep parent))
 
