@@ -9,7 +9,6 @@
  *-------------------------------------------------------------------------------*/
 #define _GNU_SOURCE
 
-
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -116,7 +115,7 @@ int main() {
 
             printf("Parent: Working...\n");
             sigsuspend(&mask);
-
+            //waiting for signal from bash script
             if (sigusr1_received) {
                 printf("Parent: Received SIGUSR1 from child. Sum: %d\n", received_sum);
                 sigusr1_received = 0;

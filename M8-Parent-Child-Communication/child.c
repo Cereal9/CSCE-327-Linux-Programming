@@ -22,7 +22,6 @@ static volatile sig_atomic_t sigtstp_received = 0;
 static volatile sig_atomic_t sigusr2_received = 0;
 static volatile sig_atomic_t sigterm_received = 0;
 static pid_t parent_pid;
-static int running_sum = 0;
 
 
 
@@ -97,14 +96,16 @@ void setup_signal_handlers() {
 
 
 int main() {
+    int running_sum = 0;
     parent_pid = getppid();
     setup_signal_handlers();
     printf("Child: Running... Use 'kill -SIGTSTP %d' to interrupt me.\n", getpid());
 
     while (!sigterm_received) {
+        running_sum += 10;
+        //looping until singal has been sent by the bash script 
         if (sigtstp_received) {
             sigtstp_received = 0;
-            running_sum += 10;
             union sigval value;
             value.sival_int = running_sum;
             if (sigqueue(parent_pid, SIGUSR1, value) == -1) {
