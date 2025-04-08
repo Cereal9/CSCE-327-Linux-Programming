@@ -35,3 +35,8 @@
         exit(EXIT_FAILURE);                              \
     } while (0)
 #endif
+
+typedef struct request{
+    void (*work_fn)(void*);
+    void* arg;
+}request_t;
