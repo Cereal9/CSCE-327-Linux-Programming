@@ -7,8 +7,6 @@
 #include "queue_internal.h"
 #include "common.h"
 
-#define LOCK_MTX(mtx) pthread_mutex_lock(mtx)
-#define UNLOCK_MTX(mtx) pthread_mutex_unlock(mtx)
 
 typedef struct queue queue_t;
 
@@ -92,50 +90,45 @@ void queue_enqueue(queue_t* que, void* data){
 
 
 
-//  void queue_close(queue_t* que){
-//     LOCK_MTX(mtx);
-//     que->isclosed = true;
-//     UNLOCK_MTX(mtx);
-//  }
+ /// @brief 
+ /// @param que 
+ void queue_close(queue_t* que){
+    LOCK_MTX(que->mutex);
+    que->isclosed = true;
+    UNLOCK_MTX(que->mutex);
+ }
 
 
 
 
-// /// @brief 
-// /// @param que 
-// /// @return 
-// int queue_size(queue_t* que){
-//     return que->size;
-// }
+/// @brief 
+/// @param que 
+/// @return 
+int queue_size(queue_t* que){
+    return que->size;
+}
 
 
 
 
-// /// @brief Checking if the queue is empty
-// /// @param que 
-// /// @return 
-// bool queue_isclose(queue_t* que){
-//     queue_node_t* node = malloc(sizeof(queue_node_t));
-
-//     if(!que){
-//         handle_error("queue_enqueue:malloc");
-//     }
-    
-//     return (que->size == 0);
-// }
+/// @brief 
+/// @param que 
+/// @return 
+bool queue_isclose(queue_t* que){
+    bool closed = true;
+    LOCK_MTX(que->mutex);
+    closed = que->isclosed;
+    UNLOCK_MTX(que->mutex);
+    return que->isclosed;
+}
 
 
 
-// /// @brief  Iterates over the entire queue so it deletes every node and the queue itself
-// /// @param que 
-// void queue_destroy(queue_t* que){
-//     queue_node_t* currentNode = que->header;
-//     LOCK_MTX(que->mutex);
-//     while(currentNode != NULL){
-//         queue_node_t* tempNode = currentNode;
-//         currentNode = currentNode->next;
-//         free(tempNode);
-//     }
-//     free(que);
-//     UNLOCK_MTX(que->mutex);
-//  }
+/// @brief  
+/// @param que 
+void queue_destroy(queue_t* que){
+    LOCK_MTX(que->mutex);
+    free(que->header);
+    free(que);
+    UNLOCK_MTX(que->mutex);
+ }

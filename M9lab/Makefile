@@ -9,7 +9,7 @@ TARGETS=request_server test_queue
 all: $(TARGETS)
 
 request_server: $(OBJS)
-	$(LINKER) $(LINKER_FLAGS) $(OBJS) $(LIBS) -o request_server
+	$(LINKER) $(LDFLAGS) $(OBJS) $(LIBS) -o request_server
 
 # TODO: Add remaining dependencies
 main.o: main.c common.h queue.h tasks.h thread_pool.h worker_thread.h
@@ -28,7 +28,7 @@ test_queue.o: test_queue.c queue_internal.h queue.h
 	$(CC) $(CFLAGS) -c test_queue.c -o test_queue.o
 
 test_queue: test_queue.o queue.o
-	$(LINKER) $(LDFLAGS) test_queue.o queue.o -o test_queue -lcmocka
+	$(LINKER) $(LDFLAGS) test_queue.o queue.o -o test_queue -lcmocka -Wl,--wrap=pthread_mutex_lock,--wrap=pthread_mutex_unlock
 
 clean:
 	rm -fr *.o $(OBJS) $(TARGETS)
