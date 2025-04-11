@@ -7,10 +7,11 @@
  */
 #ifndef COMMON_H
 #define COMMON_H
-#endif
+
 
 #ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 
 
 // Note you may need an blank file at the end of this file
@@ -50,9 +51,10 @@
     }while(0)                                           
 
 
-#endif
+
 
 typedef struct request{
     void (*work_fn)(void*);
     void* arg;
 }request_t;
+#endif

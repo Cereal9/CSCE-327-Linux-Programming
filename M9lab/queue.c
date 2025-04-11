@@ -1,9 +1,11 @@
 /**
  * This is the public facing header file
  */
+#define _GNU_SOURCE
 #include <pthread.h>
 #include <stdio.h>
 #include <stdbool.h>
+#include <errno.h>
 #include "queue_internal.h"
 #include "common.h"
 
@@ -127,8 +129,6 @@ bool queue_isclose(queue_t* que){
 /// @brief  
 /// @param que 
 void queue_destroy(queue_t* que){
-    LOCK_MTX(que->mutex);
     free(que->header);
     free(que);
-    UNLOCK_MTX(que->mutex);
  }
