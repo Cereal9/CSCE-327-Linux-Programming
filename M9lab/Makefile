@@ -11,7 +11,6 @@ all: $(TARGETS)
 request_server: $(OBJS)
 	$(LINKER) $(LDFLAGS) $(OBJS) $(LIBS) -o request_server
 
-# TODO: Add remaining dependencies
 main.o: main.c common.h queue.h tasks.h thread_pool.h worker_thread.h
 	$(CC) $(CFLAGS) -c main.c -o main.o
 

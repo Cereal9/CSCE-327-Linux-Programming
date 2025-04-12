@@ -124,8 +124,6 @@ void test_queue_destroy(void ** state){
     pthread_mutex_t mutex;
     pthread_cond_t cond_var;
     queue_t* que = queue_init(&mutex, &cond_var);
-    will_return(__wrap_pthread_mutex_lock, 0);
-    will_return(__wrap_pthread_mutex_unlock, 0);
     //Act
     queue_destroy(que);
 

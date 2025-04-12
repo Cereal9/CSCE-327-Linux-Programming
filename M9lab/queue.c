@@ -2,10 +2,9 @@
  * This is the public facing header file
  */
 #define _GNU_SOURCE
-#include <pthread.h>
+
+#include <stdlib.h>
 #include <stdio.h>
-#include <stdbool.h>
-#include <errno.h>
 #include "queue_internal.h"
 #include "common.h"
 
@@ -117,11 +116,11 @@ int queue_size(queue_t* que){
 /// @param que 
 /// @return 
 bool queue_isclose(queue_t* que){
-    bool closed = true;
+    bool closed = false;
     LOCK_MTX(que->mutex);
     closed = que->isclosed;
     UNLOCK_MTX(que->mutex);
-    return que->isclosed;
+    return closed;
 }
 
 
