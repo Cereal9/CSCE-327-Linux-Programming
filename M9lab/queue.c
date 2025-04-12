@@ -74,8 +74,8 @@ void queue_enqueue(queue_t* que, void* data){
     if(!que){
         handle_error("queue_dequeue:malloc");
     }
-    //not sure if this is the correct way to use the void* data type
-    void* value = que->header->data;
+    //what if queue is empty
+    LOCK_MTX(que->mutex);
     queue_node_t* OldNode = que->header;
     if(que->size == 1){
         que->header = NULL;
@@ -86,6 +86,8 @@ void queue_enqueue(queue_t* que, void* data){
     }
     free(OldNode);
     que->size -=1;
+    UNLOCK_MTX(que->mutex);
+
  }
 
 

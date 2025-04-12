@@ -67,9 +67,6 @@ void test_queue_enqueue_when_q_empty(void** state) {
     assert_null(que->header->data);
     assert_non_null(que->tail);
     assert_non_null(que->tail->data);
-    // TODO add asserts to verify links are correct.
-
-    // TODO add asserts to verify data is set in tail node.
 
     free(que->tail);
     free(que->header);
@@ -93,28 +90,13 @@ void test_queue_enqueue_when_q_empty(void** state) {
 //     //assert_null(que->header->data);
 //     assert_non_null(que->tail);
 //     assert_non_null(que->tail->data);
-//     // TODO add asserts to verify links are correct.
 
-//     // TODO add asserts to verify data is set in tail node.
 
-//     free(que->tail);
-//     free(que->header);
-//     free(que);
+    // free(que->tail);
+    // free(que->header);
+    // free(que);
 // }
 
-// void test_queue_size_of_queue(void** state){
-//     UNUSED(state);
-//     //Arrange
-//     pthread_mutex_t mutex;
-//     pthread_cond_t cond_var;
-//     data_t data;
-//     //Act
-//     queue_t* que = queue_init(&mutex, &cond_var);
-//     queue_enqueue(que, &data);
-//     queue_enqueue(que, &data);
-//     queue_enqueue(que, &data);
-
-// } 
 
 
 
@@ -134,7 +116,7 @@ int main(void) {
     const struct CMUnitTest tests[] = {
         cmocka_unit_test(test_queue_init),
         cmocka_unit_test(test_queue_enqueue_when_q_empty),
-        // cmocka_unit_test(test_queue_dequeue_removes_element)
+        // cmocka_unit_test(test_queue_dequeue_removes_element),
         cmocka_unit_test(test_queue_destroy)
     };
     return cmocka_run_group_tests(tests, NULL, NULL);

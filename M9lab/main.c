@@ -16,14 +16,12 @@ static void random_sleep_time_in_range(int min_ms, int max_ms, struct timespec* 
 static void nap_random();
 
 int main(int argc, char* argv[]) {
-    (void)argc;
-    (void)argv;
 
     // TODO: Accept command-line arguments for the following:
     // - number of worker threads
     // - total number of requests to generate
-    int num_threads = 0;
-    int num_requests = 0;
+    int num_threads = atoi(argv[1]);
+    int num_requests = atoi(argv[2]);
 
     // seed random number to vary results between program executions
     srand(time(NULL));
@@ -33,8 +31,8 @@ int main(int argc, char* argv[]) {
     pthread_cond_t req_cond;
 
     // TODO: initialize queue and thread pool
-    queue_t* que = NULL;
-    struct thread_pool* thread_pool = NULL;
+    queue_t* que =  queue_init(&req_mutex, &req_cond);
+    struct thread_pool* thread_pool = thread_pool_init(que, num_threads);
 
     int count = 1;
     while (count <= num_requests) {
@@ -43,6 +41,7 @@ int main(int argc, char* argv[]) {
         nap_random();
         count++;
     }
+
 
     queue_close(que);
     thread_pool_destroy(thread_pool);

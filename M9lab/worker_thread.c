@@ -12,7 +12,7 @@ void* do_work(void* worker_thread_params) {
     request_t* req = NULL;
 
     do {
-        // TODO dequeue a request and process it.
+        // TODO dequeue a request and process it.   
         // A NULL value returned from dequeue means the thread should exit
         break;
     } while (1);

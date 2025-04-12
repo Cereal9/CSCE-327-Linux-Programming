@@ -21,35 +21,34 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define handle_error_en(en, msg)                         \
-    do {                                                 \
-        fprintf(stderr, "%s: (%s) %s\n",                 \
-                msg, strerrorname_np(en), strerror(en)); \
-        exit(EXIT_FAILURE);                              \
+#define handle_error_en(en, msg)                            \
+    do {                                                    \
+        fprintf(stderr, "%s: (%s) %s\n",                    \
+                msg, strerrorname_np(en), strerror(en));    \
+        exit(EXIT_FAILURE);                                 \
     } while (0)
 
-#define handle_error(msg)                                \
-    do {                                                 \
-        int en = errno;                                  \
-        fprintf(stderr, "%s: (%s) %s\n",                 \
-                msg, strerrorname_np(en), strerror(en)); \
-        exit(EXIT_FAILURE);                              \
+#define handle_error(msg)                                   \
+    do {                                                    \
+        int en = errno;                                     \
+        fprintf(stderr, "%s: (%s) %s\n",                    \
+                msg, strerrorname_np(en), strerror(en));    \
+        exit(EXIT_FAILURE);                                 \
     } while (0)
 
-#define LOCK_MTX(mtx)                                   \
-    do{                                                 \
-        int ret = 0;                                    \
-        if(ret = pthread_mutex_lock(mtx))               \
-            handle_error_en(ret, "pthread_mutex_lock"); \
+#define LOCK_MTX(mtx)                                       \
+    do{                                                     \
+        int ret = 0;                                        \
+        if((ret = pthread_mutex_lock(mtx)))                 \
+            handle_error_en(ret, "pthread_mutex_lock");     \
     }while(0)
 
-#define UNLOCK_MTX(mtx)                                 \
-    do{                                                 \
-        int ret = 0;                                    \
-        if(ret = pthread_mutex_unlock(mtx))             \
-        handle_error_en(ret, "pthread_mutex_unlock");   \
+#define UNLOCK_MTX(mtx)                                     \
+    do{                                                     \
+        int ret = 0;                                        \
+        if((ret = pthread_mutex_unlock(mtx)))               \
+            handle_error_en(ret, "pthread_mutex_unlock");   \
     }while(0)                                           
-
 
 typedef struct request{
     void (*work_fn)(void*);
