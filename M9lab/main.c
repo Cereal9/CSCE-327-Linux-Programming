@@ -16,7 +16,6 @@ static void random_sleep_time_in_range(int min_ms, int max_ms, struct timespec* 
 static void nap_random();
 
 int main(int argc, char* argv[]) {
-
     // TODO: Accept command-line arguments for the following:
     // - number of worker threads
     // - total number of requests to generate
@@ -26,19 +25,31 @@ int main(int argc, char* argv[]) {
     // seed random number to vary results between program executions
     srand(time(NULL));
 
+	int ret = 0;
     // TODO: initialize mutex and cond variables
-    pthread_mutex_t req_mutex;
+    pthread_mutex_t req_mutex = PTHREAD_MUTEX_INITIALIZER;
     pthread_cond_t req_cond;
+    pthread_attr_t attr;
+    pthread_condattr_t cvattr;
+
+
+    pthread_attr_init(&attr);
+	pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_JOINABLE);
+
+	if ((ret = pthread_condattr_init(&cvattr)))
+		perror("pthread_condattr_init failed.\n");
+	if ((ret = pthread_cond_init(&req_cond, &cvattr)))
+		perror("pthread_cond_init failed.\n");
 
     // TODO: initialize queue and thread pool
     queue_t* que =  queue_init(&req_mutex, &req_cond);
     struct thread_pool* thread_pool = thread_pool_init(que, num_threads);
-
     int count = 1;
     while (count <= num_requests) {
         int task_type = rand() % 3;
         queue_enqueue(que, create_request(task_type));
         nap_random();
+        printf("%d \n", count);
         count++;
     }
 

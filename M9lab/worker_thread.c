@@ -14,7 +14,15 @@ void* do_work(void* worker_thread_params) {
     do {
         // TODO dequeue a request and process it.   
         // A NULL value returned from dequeue means the thread should exit
-        break;
+        req = queue_dequeue(params->que);
+        if (req == NULL) {
+            //need to exit here
+            printf("failed to process request\n");
+            break;
+        }
+        req->work_fn(req->arg);
+        req_count++;
+        free(req);
     } while (1);
 
     fprintf(stderr, "thread-%d exiting. Processed %d requests.\n", params->thread_id, req_count);

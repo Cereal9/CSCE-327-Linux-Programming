@@ -70,25 +70,30 @@ void queue_enqueue(queue_t* que, void* data){
 
  /// @brief Remove the header data from the queue
  /// @param que 
- void queue_dequeue(queue_t* que){
-    if(!que){
-        handle_error("queue_dequeue:malloc");
-    }
-    //what if queue is empty
-    LOCK_MTX(que->mutex);
-    queue_node_t* OldNode = que->header;
-    if(que->size == 1){
-        que->header = NULL;
-        que->tail = NULL;
-    }
-    else{
-        que->header = que->header->next;
-    }
-    free(OldNode);
-    que->size -=1;
-    UNLOCK_MTX(que->mutex);
+void* queue_dequeue(queue_t *que) {
+    if (que == NULL) return NULL;
 
- }
+    LOCK_MTX(que->mutex);
+
+    queue_node_t *first = que->header->next;
+    if (first == NULL) {
+        UNLOCK_MTX(que->mutex);
+        return NULL;
+    }
+
+    void *data = first->data;
+    que->header->next = first->next;
+
+    if (que->tail == first) {
+        que->tail = que->header;
+    }
+
+    que->size -= 1; 
+    free(first);
+
+    UNLOCK_MTX(que->mutex);
+    return data;
+}
 
 
 
@@ -108,7 +113,11 @@ void queue_enqueue(queue_t* que, void* data){
 /// @param que 
 /// @return 
 int queue_size(queue_t* que){
-    return que->size;
+    int size;
+    LOCK_MTX(que->mutex);
+    size = que->size;
+    UNLOCK_MTX(que->mutex);
+    return size;
 }
 
 

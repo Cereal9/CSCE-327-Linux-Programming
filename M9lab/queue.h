@@ -25,7 +25,7 @@
  /// @brief 
  /// @param que 
  /// @return 
- extern void queue_dequeue(queue_t* que);
+ extern void* queue_dequeue(queue_t* que);
 
  /// @brief 
  /// @param que 
