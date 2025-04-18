@@ -41,8 +41,7 @@ void thread_pool_destroy(struct thread_pool* pool) {
     // Wait for all threads to finish
     for (int i = 0; i < pool->num_threads; i++) {
         pthread_join(pool->threads[i]->thread, NULL);
-        free(pool->threads[i]); // Free each worker_thread structure
+        free(pool->threads[i]); // Free each worker_thread structure (might not need this line,)
     }
-    // Free the thread pool structure
     free(pool);
 }

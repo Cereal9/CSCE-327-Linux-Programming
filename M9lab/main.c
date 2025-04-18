@@ -52,12 +52,10 @@ int main(int argc, char* argv[]) {
         count++;
     }
 
-
+    // TODO: Perform cleanup tasks here
     queue_close(que);
     thread_pool_destroy(thread_pool);
     queue_destroy(que);
-
-    // TODO: Perform cleanup tasks here
     pthread_condattr_destroy(&cvattr);
     pthread_attr_destroy(&attr);
     pthread_exit((void*)0);

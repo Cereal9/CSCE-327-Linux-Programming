@@ -140,7 +140,6 @@ bool queue_isclose(queue_t* que){
 /// @param que The queue to destroy.
 void queue_destroy(queue_t* que) {
     if (!que) return;
-    LOCK_MTX(que->mutex);
     queue_node_t* current = que->header->next; // Start with the first node
     while (current != NULL) {
         queue_node_t* next = current->next; // Save the next node
@@ -148,6 +147,7 @@ void queue_destroy(queue_t* que) {
         current = next;                    // Move to the next node
     }
     free(que->header);
-    UNLOCK_MTX(que->mutex);
+    pthread_mutex_destroy(que->mutex);
+    pthread_cond_destroy(que->cond_var);
     free(que);
 }

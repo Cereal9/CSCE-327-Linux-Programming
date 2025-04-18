@@ -22,13 +22,11 @@ void* do_work(void* worker_thread_params) {
 
         req->work_fn(req->arg);
         req_count++;
-
         free(req);
     } while (1);
 
     fprintf(stderr, "thread-%d exiting. Processed %d requests.\n", params->thread_id, req_count);
 
-    // Free the thread parameters
     free(params);
 
     pthread_exit(NULL);
