@@ -33,4 +33,9 @@ extern struct thread_pool* thread_pool_init(queue_t* que, int num_threads);
 /// @param pool the thread pool
 extern void thread_pool_destroy(struct thread_pool* pool);
 
+/// @brief Creates a worker thread and assigns it to the given thread pointer.
+/// @param thread Pointer to the pthread_t where the thread ID will be stored.
+/// @param params Pointer to the worker_thread_params structure containing thread parameters.
+extern void create_worker_thread(pthread_t* thread, struct worker_thread_params* params);
+
 #endif

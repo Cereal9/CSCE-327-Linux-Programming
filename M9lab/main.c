@@ -49,7 +49,6 @@ int main(int argc, char* argv[]) {
         int task_type = rand() % 3;
         queue_enqueue(que, create_request(task_type));
         nap_random();
-        printf("%d \n", count);
         count++;
     }
 
@@ -59,7 +58,8 @@ int main(int argc, char* argv[]) {
     queue_destroy(que);
 
     // TODO: Perform cleanup tasks here
-
+    pthread_condattr_destroy(&cvattr);
+    pthread_attr_destroy(&attr);
     pthread_exit((void*)0);
 }
 
