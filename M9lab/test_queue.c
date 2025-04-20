@@ -139,19 +139,12 @@ void test_queue_destroy(void **state) {
     will_return_always(__wrap_pthread_mutex_lock, 0);
     will_return_always(__wrap_pthread_mutex_unlock, 0);
     // Enqueue some data
-    data_t data1,data2,data3;
-    queue_enqueue(que, &data1);
-    queue_enqueue(que, &data2);
-    queue_enqueue(que, &data3);
+    data_t data;
+    queue_enqueue(que, &data);
+    queue_close(que);
 
-    // Assert before destruction
-
-    // Act
     queue_destroy(que);
 
-    // Assert after destruction
-    // No explicit assertions here since the queue is destroyed.
-    // Use Valgrind to ensure no memory leaks.
 }
 
 int main(void) {
