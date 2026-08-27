@@ -50,3 +50,33 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+# --- Build output (this repo's Makefile targets are extensionless) ---
+# labs
+labs/M2-c-basics/hello
+labs/M2-c-basics/future_value
+labs/M3-dynamic-memory/malloc_stats/test_mymalloc
+labs/M3-dynamic-memory/static_vs_dynamic/compare_static
+labs/M3-dynamic-memory/static_vs_dynamic/compare_dynamic
+labs/M4-input-validation/input_main
+labs/M4-input-validation/test_input
+labs/M5-system-info/system_info
+labs/M6-setuid/setuid_demo
+labs/M8-parent-child-ipc/parent
+labs/M8-parent-child-ipc/child
+labs/M9-thread-pool/request_server
+labs/M9-thread-pool/test_queue
+
+# final project
+Final/proxy_server/http_proxy
+Final/librequest/lib/
+
+# textbook sample code build output
+booksrc/**/*_dbg
+booksrc/ch2/mem_app1buggy
+booksrc/ch2/stacker
+booksrc/ch5/membugs
+
+# editor / OS
+.vscode/
+.DS_Store
