@@ -12,8 +12,12 @@
 #include <unistd.h>
 
 #include "common.h"
+#include "proc_status.h"
 
-#define BUFFER_SIZE 8192  // max size of a client request's headers
+#define BUFFER_SIZE 8192              // relay buffer for the target's response
+#define INITIAL_REQUEST_SIZE 1024     // request buffer starts here and doubles
+#define MAX_REQUEST_SIZE (64 * 1024)  // header block larger than this gets 431
+#define STATUS_PATH "/proxy-status"   // served by the proxy itself, not forwarded
 
 /// @brief The parts of the client's request line the proxy needs.
 struct http_request {
@@ -27,7 +31,9 @@ struct http_request {
 };
 
 static void handle_client_request(int client_socket);
-static ssize_t receive_client_request(int client_socket, char* buffer, size_t size);
+static char* receive_client_request(int client_socket, size_t* out_len, int* http_error);
+static bool is_status_request(const char* buffer);
+static void send_status_page(int client_socket);
 static bool parse_http_request(const char* buffer, size_t len, struct http_request* req);
 static int connect_to_target_server(const char* host, const char* port);
 static bool forward_request(int target_socket, const struct http_request* req);
@@ -51,17 +57,28 @@ void handle_client_request_thread(void* arg) {
  * client_socket; the caller does.
  */
 static void handle_client_request(int client_socket) {
-    char buffer[BUFFER_SIZE];
+    size_t len;
+    int http_error = 0;
+    char* buffer = receive_client_request(client_socket, &len, &http_error);
+    if (buffer == NULL) {
+        if (http_error == 431) {
+            send_error_response(client_socket, 431, "Request Header Fields Too Large",
+                                "The request headers exceed the proxy's limit.");
+        }
+        return;
+    }
 
-    ssize_t len = receive_client_request(client_socket, buffer, sizeof(buffer));
-    if (len <= 0) {
+    if (is_status_request(buffer)) {
+        send_status_page(client_socket);
+        free(buffer);
         return;
     }
 
     struct http_request req;
-    if (!parse_http_request(buffer, (size_t)len, &req)) {
+    if (!parse_http_request(buffer, len, &req)) {
         send_error_response(client_socket, 400, "Bad Request",
                             "The proxy expects an absolute http:// URL.");
+        free(buffer);
         return;
     }
 
@@ -69,6 +86,7 @@ static void handle_client_request(int client_socket) {
     if (target_socket < 0) {
         send_error_response(client_socket, 502, "Bad Gateway",
                             "The proxy could not connect to the target server.");
+        free(buffer);
         return;
     }
 
@@ -78,40 +96,112 @@ static void handle_client_request(int client_socket) {
     }
 
     close(target_socket);
+    free(buffer);  // req.rest points into buffer, so free it last
 }
 
 /**
  * @brief Reads from the client until the end of the HTTP headers
- * ("\r\n\r\n"), EOF, or the buffer is full. A single recv() may return
- * only part of the request.
- * @return number of bytes read (buffer is NUL-terminated), or -1 on error
+ * ("\r\n\r\n") or EOF. A single recv() may return only part of the
+ * request.
+ *
+ * The buffer starts small and doubles with realloc(3) as needed, up to
+ * MAX_REQUEST_SIZE (ch 4: realloc may move the block, so the result goes
+ * into a temporary; assigning it straight to buffer would leak the old
+ * block if realloc failed).
+ *
+ * @param out_len set to the number of bytes read
+ * @param http_error set to 431 when the headers exceed MAX_REQUEST_SIZE
+ * @return a malloc'd, NUL-terminated buffer the caller frees, or NULL
  */
-static ssize_t receive_client_request(int client_socket, char* buffer, size_t size) {
+static char* receive_client_request(int client_socket, size_t* out_len, int* http_error) {
+    size_t cap = INITIAL_REQUEST_SIZE;
     size_t total = 0;
+    char* buffer = malloc(cap);
+    if (buffer == NULL) {
+        perror("malloc request buffer");
+        return NULL;
+    }
     buffer[0] = '\0';
 
-    while (total < size - 1) {
-        ssize_t n = recv(client_socket, buffer + total, size - 1 - total, 0);
+    for (;;) {
+        if (total == cap - 1) {  // full: room only for the NUL
+            if (cap >= MAX_REQUEST_SIZE) {
+                fprintf(stderr, "Request headers exceed %d bytes\n", MAX_REQUEST_SIZE);
+                *http_error = 431;
+                free(buffer);
+                return NULL;
+            }
+            char* bigger = realloc(buffer, cap * 2);
+            if (bigger == NULL) {
+                perror("realloc request buffer");
+                free(buffer);
+                return NULL;
+            }
+            buffer = bigger;
+            cap *= 2;
+        }
+
+        ssize_t n = recv(client_socket, buffer + total, cap - 1 - total, 0);
         if (n < 0) {
             if (errno == EINTR) continue;
             perror("Failed to receive data from client");
-            return -1;
+            free(buffer);
+            return NULL;
         }
         if (n == 0) {
             break;  // client closed its side
         }
+
+        // Only the new bytes (plus 3 before them, in case "\r\n\r\n" was
+        // split across two reads) need searching.
+        size_t search_from = total >= 3 ? total - 3 : 0;
         total += (size_t)n;
         buffer[total] = '\0';
-        if (strstr(buffer, "\r\n\r\n") != NULL) {
+        if (strstr(buffer + search_from, "\r\n\r\n") != NULL) {
             break;  // got the full header block
         }
     }
 
     if (total == 0) {
         fprintf(stderr, "Client sent no data\n");
-        return -1;
+        free(buffer);
+        return NULL;
     }
-    return (ssize_t)total;
+    *out_len = total;
+    return buffer;
+}
+
+/// @brief True for "GET /proxy-status", sent straight to the proxy (an
+/// origin-form URL) rather than through it (an absolute http:// URL).
+static bool is_status_request(const char* buffer) {
+    const char prefix[] = "GET " STATUS_PATH;
+    size_t n = sizeof(prefix) - 1;
+    return strncmp(buffer, prefix, n) == 0 && (buffer[n] == ' ' || buffer[n] == '?');
+}
+
+/// @brief Serves the proxy's own status page (see proc_status.c).
+static void send_status_page(int client_socket) {
+    size_t body_len;
+    char* body = build_status_page(&body_len);
+    if (body == NULL) {
+        send_error_response(client_socket, 500, "Internal Server Error",
+                            "Could not build the status page.");
+        return;
+    }
+
+    char header[256];
+    int n = snprintf(header, sizeof(header),
+                     "HTTP/1.1 200 OK\r\n"
+                     "Content-Type: text/plain; charset=utf-8\r\n"
+                     "Content-Length: %zu\r\n"
+                     "Connection: close\r\n"
+                     "\r\n",
+                     body_len);
+    if (send_all(client_socket, header, (size_t)n)) {
+        send_all(client_socket, body, body_len);
+    }
+    free(body);
+    printf("Served %s\n", STATUS_PATH);
 }
 
 /**

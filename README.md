@@ -72,6 +72,16 @@ Ctrl-C it after the requests finish to see the leak summary:
 make -C Final/proxy_server && (cd Final/proxy_server && valgrind --leak-check=full ./http_proxy 4)
 ```
 
+Ask the proxy about itself (memory layout, resource limits, malloc stats, `/proc`):
+
+```bash
+curl http://localhost:8080/proxy-status
+```
+
+Sanitizer and coverage builds (`make asan`, `ubsan`, `tsan`, `cov`, `malloc-check`) are
+described in [`Final/docs/BOOK_COVERAGE.md`](Final/docs/BOOK_COVERAGE.md), which also maps each
+chapter of the textbook to the code that demonstrates it.
+
 Unit tests for the library (need cmocka, see above):
 
 ```bash

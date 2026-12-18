@@ -69,6 +69,13 @@ labs/M9-thread-pool/test_queue
 
 # final project
 Final/proxy_server/http_proxy
+Final/proxy_server/http_proxy_asan
+Final/proxy_server/http_proxy_ubsan
+Final/proxy_server/http_proxy_tsan
+Final/proxy_server/http_proxy_cov
+Final/proxy_server/*.gcda
+Final/proxy_server/*.gcno
+Final/proxy_server/*.gcov
 Final/librequest/lib/
 Final/librequest/build/
 

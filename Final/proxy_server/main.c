@@ -12,6 +12,7 @@
 
 #include "common.h"
 #include "http_proxy.h"
+#include "proc_status.h"
 #include "queue.h"
 #include "thread_pool.h"
 
@@ -63,6 +64,9 @@ int main(int argc, char* argv[]) {
         exit(EXIT_FAILURE);
     }
 
+    // ch 3: make sure we can open enough descriptors and dump core on a crash.
+    setup_resource_limits((int)num_threads);
+
     // Block SIGINT/SIGTERM before creating workers so they inherit the mask
     // and the signal is always delivered to the main (accepting) thread.
     sigset_t shutdown_sigs, old_mask;
@@ -91,6 +95,7 @@ int main(int argc, char* argv[]) {
     pthread_sigmask(SIG_SETMASK, &old_mask, NULL);
 
     fprintf(stderr, "Server is running on port %d with %ld threads.\n", LISTEN_PORT, num_threads);
+    fprintf(stderr, "Status page: curl http://localhost:%d/proxy-status\n", LISTEN_PORT);
 
     while (keep_running) {
         struct sockaddr_in client_addr;
