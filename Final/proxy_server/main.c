@@ -75,7 +75,7 @@ int main(int argc, char* argv[]) {
     pthread_cond_t req_cond = PTHREAD_COND_INITIALIZER;
 
     queue_t* que = queue_init(&req_mutex, &req_cond);
-    struct thread_pool* pool = thread_pool_init(que, (int)num_threads);
+    thread_pool_t* pool = thread_pool_init(que, (int)num_threads);
     if (pool == NULL) {
         exit(EXIT_FAILURE);
     }

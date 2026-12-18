@@ -18,7 +18,7 @@ all: $(LIB)
 $(LIB): $(OBJS) | lib
 	$(AR) rcs $@ $^
 
-build/%.o: src/%.c include/*.h src/queue_internal.h | build
+build/%.o: src/%.c include/*.h src/*.h | build
 	$(CC) $(CFLAGS) -c $< -o $@
 
 # The tests replace pthread_mutex_lock/unlock with cmocka mocks via --wrap.

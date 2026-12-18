@@ -45,6 +45,9 @@ sudo apt install libcmocka-dev
 ## Final project
 
 A threaded HTTP proxy that sits in front of a small Python web server.
+
+![How the proxy handles a request](Final/docs/proxy-architecture.svg)
+
 It needs three terminals. Run each command from the repo root; the `( … )`
 keeps the `cd` inside the command, so the order you paste them in doesn't matter.
 
@@ -77,7 +80,7 @@ make -C Final/librequest test
 
 | Path | What's in it |
 |---|---|
-| `Final/librequest/` | Static library `librequest.a`: blocking request queue + worker thread pool. `include/` is the public API, `src/` the implementation, `tests/` cmocka tests (`make test`). Built from the M9 lab code. |
+| `Final/librequest/` | Static library `librequest.a`: blocking request queue + worker thread pool. `include/` is the public API (`queue.h`, an opaque `thread_pool_t`), `src/` the private implementation, `tests/` cmocka tests (`make test`). Built from the M9 lab code. |
 | `Final/proxy_server/` | The proxy. Its `make` builds `librequest` first, so it links from a clean checkout. |
 | `Final/target_server/` | Python origin server with static pages and a `/api/*` passthrough to JSONPlaceholder. |
 

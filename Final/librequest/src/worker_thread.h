@@ -1,3 +1,7 @@
+/**
+ * Private to librequest: the worker loop the pool starts. Not part of the
+ * public API in include/, so callers cannot depend on it.
+ */
 #ifndef WORKER_THREAD_H
 #define WORKER_THREAD_H
 
