@@ -2,15 +2,13 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
-#include <netdb.h>
 #include <pthread.h>
-#include <stdbool.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#include <signal.h>
 
 #include "common.h"
 #include "http_proxy.h"
@@ -19,107 +17,120 @@
 
 #define LISTEN_PORT 8080  // Proxy listens on this port
 
-volatile sig_atomic_t keep_running = 1;
-int socket_fd;
-pthread_cond_t req_cond;
+static volatile sig_atomic_t keep_running = 1;
 
-void handle_sigint(int sig) {
+// Only async-signal-safe work here: set the flag. accept() then fails with
+// EINTR (no SA_RESTART) and the main loop shuts everything down.
+static void handle_shutdown(int sig) {
+    (void)sig;
     keep_running = 0;
-    pthread_cond_broadcast(&req_cond);  // Wake up all waiting threads
-    close(socket_fd);  // Close the server socket
+}
+
+static int create_listen_socket(int port) {
+    int fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd < 0) {
+        handle_error("socket");
+    }
+
+    int opt = 1;
+    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr = {0};
+    addr.sin_family = AF_INET;
+    addr.sin_addr.s_addr = INADDR_ANY;
+    addr.sin_port = htons(port);
+
+    if (bind(fd, (struct sockaddr*)&addr, sizeof(addr)) < 0) {
+        handle_error("bind");
+    }
+    if (listen(fd, SOMAXCONN) < 0) {
+        handle_error("listen");
+    }
+    return fd;
 }
 
 int main(int argc, char* argv[]) {
     if (argc < 2) {
-        fprintf(stderr, "Usage: %s <num_threads>\n", argv[0]);
+        fprintf(stderr, "Usage: %s <num_threads 1-%d>\n", argv[0], MAX_WORKER_THREADS);
         exit(EXIT_FAILURE);
     }
 
-    int num_threads = atoi(argv[1]);
-    if (num_threads <= 0) {
-        fprintf(stderr, "Invalid number of threads: %d\n", num_threads);
+    char* end;
+    long num_threads = strtol(argv[1], &end, 10);
+    if (*end != '\0' || num_threads < 1 || num_threads > MAX_WORKER_THREADS) {
+        fprintf(stderr, "Invalid number of threads '%s' (must be 1-%d)\n",
+                argv[1], MAX_WORKER_THREADS);
         exit(EXIT_FAILURE);
     }
 
-    // Initialize queue and thread pool
+    // Block SIGINT/SIGTERM before creating workers so they inherit the mask
+    // and the signal is always delivered to the main (accepting) thread.
+    sigset_t shutdown_sigs, old_mask;
+    sigemptyset(&shutdown_sigs);
+    sigaddset(&shutdown_sigs, SIGINT);
+    sigaddset(&shutdown_sigs, SIGTERM);
+    pthread_sigmask(SIG_BLOCK, &shutdown_sigs, &old_mask);
+
     pthread_mutex_t req_mutex = PTHREAD_MUTEX_INITIALIZER;
-    pthread_cond_t req_cond;
-    pthread_condattr_t cvattr;
-    pthread_condattr_init(&cvattr);
-    pthread_cond_init(&req_cond, &cvattr);
+    pthread_cond_t req_cond = PTHREAD_COND_INITIALIZER;
 
     queue_t* que = queue_init(&req_mutex, &req_cond);
-    struct thread_pool* thread_pool = thread_pool_init(que, num_threads);
-
-    // Create socket
-    socket_fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (socket_fd < 0) {
-        perror("Socket creation failed");
+    struct thread_pool* pool = thread_pool_init(que, (int)num_threads);
+    if (pool == NULL) {
         exit(EXIT_FAILURE);
     }
 
-    int opt = 1;
-    setsockopt(socket_fd, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+    int listen_fd = create_listen_socket(LISTEN_PORT);
 
-    struct sockaddr_in server_addr = {0};
-    server_addr.sin_family = AF_INET;
-    server_addr.sin_addr.s_addr = INADDR_ANY;
-    server_addr.sin_port = htons(LISTEN_PORT);
+    struct sigaction sa = {0};
+    sa.sa_handler = handle_shutdown;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;  // no SA_RESTART: let accept() return EINTR
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+    pthread_sigmask(SIG_SETMASK, &old_mask, NULL);
 
-    if (bind(socket_fd, (struct sockaddr*)&server_addr, sizeof(server_addr)) < 0) {
-        perror("ERROR on binding");
-        exit(EXIT_FAILURE);
-    }
-
-    if (listen(socket_fd, 5) < 0) {
-        perror("ERROR on listen");
-        exit(EXIT_FAILURE);
-    }
-
-    fprintf(stderr, "Server is running on port %d with %d threads.\n", LISTEN_PORT, num_threads);
-
-    signal(SIGINT, handle_sigint);
+    fprintf(stderr, "Server is running on port %d with %ld threads.\n", LISTEN_PORT, num_threads);
 
     while (keep_running) {
-        int* client_socket = malloc(sizeof(int));
-        if (client_socket == NULL) {
-            perror("Failed to allocate memory for client socket");
-            continue;
-        }
-
         struct sockaddr_in client_addr;
         socklen_t client_len = sizeof(client_addr);
-        *client_socket = accept(socket_fd, (struct sockaddr*)&client_addr, &client_len);
-        if (*client_socket < 0) {
-            perror("ERROR on accept");
-            free(client_socket);
-            continue;
+        int client_fd = accept(listen_fd, (struct sockaddr*)&client_addr, &client_len);
+        if (client_fd < 0) {
+            if (errno != EINTR) {
+                perror("accept");
+            }
+            continue;  // loop condition re-checks keep_running
         }
 
         char ip_str[INET_ADDRSTRLEN];
-        inet_ntop(AF_INET, &(client_addr.sin_addr), ip_str, sizeof(ip_str));
+        inet_ntop(AF_INET, &client_addr.sin_addr, ip_str, sizeof(ip_str));
         fprintf(stderr, "Accepted connection from %s:%d\n", ip_str, ntohs(client_addr.sin_port));
 
+        int* client_socket = malloc(sizeof(int));
         request_t* request = malloc(sizeof(request_t));
-        if (request == NULL) {
-            perror("Failed to allocate memory for request");
-            close(*client_socket);
+        if (client_socket == NULL || request == NULL) {
+            perror("malloc");
             free(client_socket);
+            free(request);
+            close(client_fd);
             continue;
         }
 
+        *client_socket = client_fd;
         request->arg = client_socket;
         request->work_fn = handle_client_request_thread;
-
         queue_enqueue(que, request);
     }
 
-    // Cleanup
-    pthread_condattr_destroy(&cvattr);
-    pthread_cond_destroy(&req_cond);
-    queue_close(que);
+    // Shutdown: stop accepting, let workers drain the queue, then clean up.
+    fprintf(stderr, "\nShutting down...\n");
+    close(listen_fd);
+    queue_close(que);           // wakes all workers; they exit once the queue is empty
+    thread_pool_destroy(pool);  // joins every worker
     queue_destroy(que);
-    close(socket_fd);
+    pthread_cond_destroy(&req_cond);
+    pthread_mutex_destroy(&req_mutex);
 
     return EXIT_SUCCESS;
 }

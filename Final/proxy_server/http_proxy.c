@@ -2,7 +2,6 @@
 
 #include "http_proxy.h"
 
-#include <arpa/inet.h>
 #include <errno.h>
 #include <netdb.h>
 #include <stdbool.h>
@@ -14,212 +13,274 @@
 
 #include "common.h"
 
-#define BUFFER_SIZE 4096  // size of buffer for recv/send of data
+#define BUFFER_SIZE 8192  // max size of a client request's headers
+
+/// @brief The parts of the client's request line the proxy needs.
+struct http_request {
+    char method[16];
+    char host[256];
+    char port[8];        // kept as a string for getaddrinfo
+    char path[2048];
+    char protocol[16];
+    const char* rest;    // everything after the request line (headers + body)
+    size_t rest_len;
+};
 
 static void handle_client_request(int client_socket);
-static void forward_request(int target_socket, char buffer[]);
+static ssize_t receive_client_request(int client_socket, char* buffer, size_t size);
+static bool parse_http_request(const char* buffer, size_t len, struct http_request* req);
+static int connect_to_target_server(const char* host, const char* port);
+static bool forward_request(int target_socket, const struct http_request* req);
 static void forward_response(int target_socket, int client_socket);
-static int connect_to_target_server(const char *hostname, int port);
-static bool parse_http_request(const char *buffer, char *hostname, int *port);
-static bool receive_client_request(int client_socket, char *buffer);
+static bool send_all(int fd, const char* data, size_t len);
+static void send_error_response(int client_socket, int code, const char* reason, const char* detail);
 
 /**
  * @brief The entry point to handle a client requests on a pthread.
- * @param arg the client socket
+ * @param arg heap-allocated client socket; freed here
  */
-void handle_client_request_thread(void *arg) {
-    int client_socket = *((int *)arg);
+void handle_client_request_thread(void* arg) {
+    int client_socket = *((int*)arg);
     free(arg);
     handle_client_request(client_socket);
+    close(client_socket);  // closed on every path, success or failure
 }
 
 /**
- * @brief The main logic for handling a client request
- * @param client_socket
+ * @brief The main logic for handling a client request. Does not close
+ * client_socket; the caller does.
  */
 static void handle_client_request(int client_socket) {
     char buffer[BUFFER_SIZE];
 
-    // Receive the HTTP request from the client
-    // buffer contains the request data upon success
-    if (!receive_client_request(client_socket, buffer)) {
+    ssize_t len = receive_client_request(client_socket, buffer, sizeof(buffer));
+    if (len <= 0) {
         return;
     }
 
-    char hostname[256];
-    int port;
-
-    // Parse the HTTP request received from the client
-    // hostname and port will be populated upon success
-    if (!parse_http_request(buffer, hostname, &port)) {
+    struct http_request req;
+    if (!parse_http_request(buffer, (size_t)len, &req)) {
+        send_error_response(client_socket, 400, "Bad Request",
+                            "The proxy expects an absolute http:// URL.");
         return;
     }
 
-    // Connect to the target server - the server the client wants to
-    // connect to.
-    int target_socket = connect_to_target_server(hostname, port);
+    int target_socket = connect_to_target_server(req.host, req.port);
     if (target_socket < 0) {
+        send_error_response(client_socket, 502, "Bad Gateway",
+                            "The proxy could not connect to the target server.");
         return;
     }
 
-    // Forward the clients request to the target server
-    forward_request(target_socket, buffer);
-
-    // Receive response from target and forward to client
-    forward_response(target_socket, client_socket);
+    if (forward_request(target_socket, &req)) {
+        forward_response(target_socket, client_socket);
+        printf("Request completed: %s http://%s:%s%s\n", req.method, req.host, req.port, req.path);
+    }
 
     close(target_socket);
-    close(client_socket);
-    printf("Request completed successfully.\n");
 }
 
 /**
- * @brief Forwards the request to the target socket
- * @param target_socket
- * @param buffer
+ * @brief Reads from the client until the end of the HTTP headers
+ * ("\r\n\r\n"), EOF, or the buffer is full. A single recv() may return
+ * only part of the request.
+ * @return number of bytes read (buffer is NUL-terminated), or -1 on error
  */
-static void forward_request(int target_socket, char buffer[]) {
-    char method[10], url[1024], protocol[10], path[1024];
-    memset(path, 0, sizeof(path));
+static ssize_t receive_client_request(int client_socket, char* buffer, size_t size) {
+    size_t total = 0;
+    buffer[0] = '\0';
 
-    // Parse the request line: extract method, full URL, and protocol
-    sscanf(buffer, "%s %s %s", method, url, protocol);
-
-    // Extract the path from the full URL (skip http://host:port)
-    if (strncmp(url, "http://", 7) == 0) {
-        char *path_start = strchr(url + 7, '/');  // Find the first '/' after 'http://host'
-        if (path_start) {
-            strncpy(path, path_start, sizeof(path) - 1);  // Copy the path portion
-        } else {
-            strcpy(path, "/");  // Default path if none specified
+    while (total < size - 1) {
+        ssize_t n = recv(client_socket, buffer + total, size - 1 - total, 0);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            perror("Failed to receive data from client");
+            return -1;
         }
-    } else {
-        perror("Invalid HTTP request URL");
-        return;
+        if (n == 0) {
+            break;  // client closed its side
+        }
+        total += (size_t)n;
+        buffer[total] = '\0';
+        if (strstr(buffer, "\r\n\r\n") != NULL) {
+            break;  // got the full header block
+        }
     }
 
-    // Reconstruct the HTTP request line with the correct path
-    char modified_request[BUFFER_SIZE];
-    snprintf(modified_request, sizeof(modified_request), "%s %s %s\r\n", method, path, protocol);
-
-    // Locate the rest of the HTTP headers (skip the first line)
-    char *headers = strstr(buffer, "\r\n");
-    if (headers) {
-        strncat(modified_request, headers + 2, sizeof(modified_request) - strlen(modified_request) - 1);
+    if (total == 0) {
+        fprintf(stderr, "Client sent no data\n");
+        return -1;
     }
-
-    printf("%s\n", modified_request);
-
-    // Send the modified request to the target server
-    ssize_t bytes_sent = send(target_socket, modified_request, strlen(modified_request), MSG_NOSIGNAL);
-    if (bytes_sent == -1) {
-        perror("Send to target server failed");
-    }
+    return (ssize_t)total;
 }
 
-static bool receive_client_request(int client_socket, char *buffer) {
-    memset(buffer, 0, BUFFER_SIZE);
-    ssize_t bytes_received = recv(client_socket, buffer, BUFFER_SIZE - 1, 0);
-    if (bytes_received <= 0) {
-        perror("Failed to receive data from client");
+/**
+ * @brief Parses the request line, e.g. "GET http://host:port/path HTTP/1.1",
+ * into req. Only absolute http:// URLs are supported.
+ */
+static bool parse_http_request(const char* buffer, size_t len, struct http_request* req) {
+    memset(req, 0, sizeof(*req));
+
+    // Widths are one less than each buffer so sscanf can never overflow.
+    char url[2048];
+    if (sscanf(buffer, "%15s %2047s %15s", req->method, url, req->protocol) != 3) {
+        fprintf(stderr, "Malformed request line\n");
         return false;
     }
-    printf("Request received from client:\n%s\n", buffer);
-    return true;
-}
 
-static bool parse_http_request(const char *buffer, char *hostname, int *port) {
-    char method[10], url[1024], protocol[10];
-    sscanf(buffer, "%s %s %s", method, url, protocol);
+    if (strncmp(url, "https://", 8) == 0) {
+        fprintf(stderr, "Only HTTP requests are supported\n");
+        return false;
+    }
+    if (strncmp(url, "http://", 7) != 0) {
+        fprintf(stderr, "Unexpected URL '%s': proxy requires an absolute http:// URL\n", url);
+        return false;
+    }
 
-    *port = 80;  // Default HTTP port
+    // Split "host[:port][/path]".
+    const char* authority = url + 7;
+    const char* path = strchr(authority, '/');
+    size_t auth_len = path ? (size_t)(path - authority) : strlen(authority);
 
-    if (strncmp(url, "http://", 7) == 0) {
-        if (sscanf(url + 7, "%255[^:/]:%d", hostname, port) == 2) {
-            printf("Hostname: %s, Port: %d\n", hostname, *port);
-        } else if (sscanf(url + 7, "%255[^/]", hostname) == 1) {
-            printf("Hostname: %s, Port: %d (default)\n", hostname, *port);
-        } else {
-            perror("Failed to parse hostname");
+    const char* colon = memchr(authority, ':', auth_len);
+    size_t host_len = colon ? (size_t)(colon - authority) : auth_len;
+    if (host_len == 0 || host_len >= sizeof(req->host)) {
+        fprintf(stderr, "Invalid host in URL '%s'\n", url);
+        return false;
+    }
+    memcpy(req->host, authority, host_len);
+
+    if (colon) {
+        size_t port_len = auth_len - host_len - 1;
+        if (port_len == 0 || port_len >= sizeof(req->port)) {
+            fprintf(stderr, "Invalid port in URL '%s'\n", url);
             return false;
         }
-    } else if (strncmp(url, "https://", 8) == 0) {
-        perror("Only HTTP requests supported at this stage");
-        return false;
+        memcpy(req->port, colon + 1, port_len);
     } else {
-        fprintf(stderr, "Unexpected URL '%s'\n", url);
-        fprintf(stderr, "Proxy requires absolute URL to target server.\n");
-        return false;
+        strcpy(req->port, "80");
     }
 
+    snprintf(req->path, sizeof(req->path), "%s", path ? path : "/");
+
+    // Headers (and any body bytes) follow the request line unchanged.
+    const char* eol = strstr(buffer, "\r\n");
+    if (eol) {
+        req->rest = eol + 2;
+        req->rest_len = len - (size_t)(req->rest - buffer);
+    } else {
+        req->rest = "\r\n";
+        req->rest_len = 2;
+    }
+
+    printf("Parsed request: %s host=%s port=%s path=%s\n", req->method, req->host, req->port, req->path);
     return true;
 }
 
 /**
- * @brief Connects to the target server
- * @param hostname the target host
- * @param port the target port
- * @return the socket for the target server or -1 on failure to connect
+ * @brief Connects to the target server. Uses getaddrinfo, which (unlike
+ * gethostbyname) is safe to call from multiple threads.
+ * @return the connected socket, or -1 on failure
  */
-static int connect_to_target_server(const char *hostname, int port) {
-    int target_socket;
-    struct sockaddr_in server_addr;
-    struct hostent *server;
+static int connect_to_target_server(const char* host, const char* port) {
+    struct addrinfo hints = {0};
+    hints.ai_family = AF_UNSPEC;      // IPv4 or IPv6
+    hints.ai_socktype = SOCK_STREAM;
 
-    // Create a socket
-    target_socket = socket(AF_INET, SOCK_STREAM, 0);
-    if (target_socket < 0) {
-        perror("Error creating socket");
+    struct addrinfo* results;
+    int rc = getaddrinfo(host, port, &hints, &results);
+    if (rc != 0) {
+        fprintf(stderr, "Cannot resolve '%s:%s': %s\n", host, port, gai_strerror(rc));
         return -1;
     }
 
-    // Resolve the hostname to an IP address
-    server = gethostbyname(hostname);
-    if (server == NULL) {
-        fprintf(stderr, "Error: No such host '%s'\n", hostname);
-        close(target_socket);
+    int sock = -1;
+    for (struct addrinfo* ai = results; ai != NULL; ai = ai->ai_next) {
+        sock = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
+        if (sock < 0) continue;
+        if (connect(sock, ai->ai_addr, ai->ai_addrlen) == 0) break;
+        close(sock);
+        sock = -1;
+    }
+    freeaddrinfo(results);
+
+    if (sock < 0) {
+        fprintf(stderr, "Error connecting to target server %s:%s\n", host, port);
         return -1;
     }
 
-    // Set up the server address structure
-    memset(&server_addr, 0, sizeof(server_addr));
-    server_addr.sin_family = AF_INET;
-    memcpy(&server_addr.sin_addr.s_addr, server->h_addr, server->h_length);
-    server_addr.sin_port = htons(port);
-
-    // Connect to the target server
-    if (connect(target_socket, (struct sockaddr *)&server_addr, sizeof(server_addr)) < 0) {
-        perror("Error connecting to target server");
-        close(target_socket);
-        return -1;
-    }
-
-    printf("Connected to target server %s:%d\n", hostname, port);
-    return target_socket;
+    printf("Connected to target server %s:%s\n", host, port);
+    return sock;
 }
 
 /**
- * @brief Receives the response from the target socket and sends it to the client socket.
- * @param target_socket The socket connected to the target server.
- * @param client_socket The socket connected to the client.
+ * @brief Sends the request to the target, rewriting the absolute URL in
+ * the request line to just the path (origin servers expect "GET /path").
+ */
+static bool forward_request(int target_socket, const struct http_request* req) {
+    char request_line[sizeof(req->method) + sizeof(req->path) + sizeof(req->protocol) + 8];
+    int n = snprintf(request_line, sizeof(request_line), "%s %s %s\r\n",
+                     req->method, req->path, req->protocol);
+
+    if (!send_all(target_socket, request_line, (size_t)n) ||
+        !send_all(target_socket, req->rest, req->rest_len)) {
+        perror("Send to target server failed");
+        return false;
+    }
+    return true;
+}
+
+/**
+ * @brief Relays the target's response to the client until the target
+ * closes the connection.
  */
 static void forward_response(int target_socket, int client_socket) {
     char buffer[BUFFER_SIZE];
-    ssize_t bytes_received, bytes_sent;
+    ssize_t n;
 
-    // Loop to read the response from the target server and forward it to the client
-    while ((bytes_received = recv(target_socket, buffer, BUFFER_SIZE, 0)) > 0) {
-        // Send the received data to the client
-        bytes_sent = send(client_socket, buffer, bytes_received, MSG_NOSIGNAL);
-        if (bytes_sent == -1) {
+    while ((n = recv(target_socket, buffer, sizeof(buffer), 0)) != 0) {
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            perror("Error receiving data from target server");
+            return;
+        }
+        if (!send_all(client_socket, buffer, (size_t)n)) {
             perror("Error sending data to client");
-            break;
+            return;
         }
     }
+}
 
-    if (bytes_received < 0) {
-        perror("Error receiving data from target server");
+/**
+ * @brief Sends a minimal HTTP error response so the client sees why the
+ * request failed (e.g. 502) instead of an empty reply.
+ */
+static void send_error_response(int client_socket, int code, const char* reason, const char* detail) {
+    char body[256];
+    int body_len = snprintf(body, sizeof(body), "%d %s\n%s\n", code, reason, detail);
+
+    char response[512];
+    int n = snprintf(response, sizeof(response),
+                     "HTTP/1.1 %d %s\r\n"
+                     "Content-Type: text/plain\r\n"
+                     "Content-Length: %d\r\n"
+                     "Connection: close\r\n"
+                     "\r\n"
+                     "%s",
+                     code, reason, body_len, body);
+    send_all(client_socket, response, (size_t)n);
+}
+
+/// @brief send() may write fewer bytes than asked; loop until all are sent.
+static bool send_all(int fd, const char* data, size_t len) {
+    while (len > 0) {
+        ssize_t n = send(fd, data, len, MSG_NOSIGNAL);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return false;
+        }
+        data += n;
+        len -= (size_t)n;
     }
-
-    printf("Response forwarded to client successfully.\n");
+    return true;
 }

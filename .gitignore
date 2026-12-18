@@ -70,6 +70,7 @@ labs/M9-thread-pool/test_queue
 # final project
 Final/proxy_server/http_proxy
 Final/librequest/lib/
+Final/librequest/build/
 
 # textbook sample code build output
 booksrc/**/*_dbg

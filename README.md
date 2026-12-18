@@ -36,7 +36,7 @@ make clean    # remove binaries
 
 `M2` has no Makefile — compile by hand: `gcc -Wall -Wextra hello.c -o hello`.
 
-The unit tests in `M4-input-validation` and `M9-thread-pool` need [cmocka](https://cmocka.org):
+The unit tests in `M4-input-validation`, `M9-thread-pool` and `Final/librequest` need [cmocka](https://cmocka.org):
 
 ```bash
 sudo apt install libcmocka-dev
@@ -45,17 +45,41 @@ sudo apt install libcmocka-dev
 ## Final project
 
 A threaded HTTP proxy that sits in front of a small Python web server.
+It needs three terminals. Run each command from the repo root; the `( … )`
+keeps the `cd` inside the command, so the order you paste them in doesn't matter.
 
 ```bash
-cd Final/target_server && python3 web_server.py      # origin server on :8000
-cd Final/proxy_server  && make && ./http_proxy 4     # proxy on :8080, 4 workers
-cd Final/proxy_server  && ./curl-api.sh              # fire requests through it
+# Terminal 1: origin server on :8000 (leave it running)
+(cd Final/target_server && python3 web_server.py)
+
+# Terminal 2: build and start the proxy on :8080 with 4 workers (1-20)
+make -C Final/proxy_server && (cd Final/proxy_server && ./http_proxy 4)
+
+# Terminal 3: send 50 requests through the proxy
+(cd Final/proxy_server && ./curl-api.sh)
 ```
 
-**Known gap:** `proxy_server` links against `-lrequest` from `Final/librequest/lib/`, but
-`librequest/` currently holds only headers — the matching `.c` files live in
-`labs/M9-thread-pool/` and the static library was never checked in, so the proxy does not
-link from a clean checkout.
+Ctrl-C (or SIGTERM) in terminal 2 stops accepting, lets the workers finish queued
+requests, and exits. If the origin server isn't running, requests get `502 Bad Gateway`.
+
+To check for memory leaks, run the proxy under Valgrind in terminal 2 instead, then
+Ctrl-C it after the requests finish to see the leak summary:
+
+```bash
+make -C Final/proxy_server && (cd Final/proxy_server && valgrind --leak-check=full ./http_proxy 4)
+```
+
+Unit tests for the library (need cmocka, see above):
+
+```bash
+make -C Final/librequest test
+```
+
+| Path | What's in it |
+|---|---|
+| `Final/librequest/` | Static library `librequest.a`: blocking request queue + worker thread pool. `include/` is the public API, `src/` the implementation, `tests/` cmocka tests (`make test`). Built from the M9 lab code. |
+| `Final/proxy_server/` | The proxy. Its `make` builds `librequest` first, so it links from a clean checkout. |
+| `Final/target_server/` | Python origin server with static pages and a `/api/*` passthrough to JSONPlaceholder. |
 
 ## Notes
 
