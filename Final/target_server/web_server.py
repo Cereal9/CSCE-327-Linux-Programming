@@ -9,6 +9,10 @@ import sys
 DEFAULT_PORT = 8000
 SERVER_ROOT_DIR = "./"
 MOCK_API_ENDPOINT = "http://jsonplaceholder.typicode.com"
+# Give up on the external API after this many seconds and answer 500, rather
+# than hanging (and hanging the proxy worker waiting on us). Kept below the
+# proxy's own 10 s timeout so the client sees the origin's error message.
+UPSTREAM_TIMEOUT_SECONDS = 5
 
 class CustomHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
@@ -30,7 +34,8 @@ class CustomHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
 
     def fetch_and_serve_json(self, url):
         try:
-            response = requests.get(url, proxies={"http": None, "https": None})
+            response = requests.get(url, proxies={"http": None, "https": None},
+                                    timeout=UPSTREAM_TIMEOUT_SECONDS)
             response.raise_for_status()  # Raise an error for HTTP issues
             data = response.json()
 

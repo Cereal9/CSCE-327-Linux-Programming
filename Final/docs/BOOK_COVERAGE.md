@@ -24,7 +24,7 @@ come from, e.g. `(ch 4)`.
 | 10 | Process creation | ⬜ | Stage 4: supervisor `fork`s the proxy, `waitpid`s it, restarts it on a crash; optional `-d` daemon (double fork + `setsid`) |
 | 11 | Signals I | 🟡 | `sigaction` without `SA_RESTART` so `accept` returns `EINTR`; `volatile sig_atomic_t` flag; signals blocked with `pthread_sigmask` before workers start; `MSG_NOSIGNAL` instead of dying on `SIGPIPE`: [main.c](../proxy_server/main.c#L76). Planned: `SIGCHLD` + `SA_NOCLDSTOP`, `SIGUSR1` stats |
 | 12 | Signals II | ⬜ | Stage 3: `signalfd`. Stage 4: `SA_SIGINFO` `SIGSEGV` handler on an alternate stack printing `si_addr`, registers, backtrace |
-| 13 | Timers | ⬜ | Stage 3: `timerfd` for periodic stats; per-connection receive timeouts |
+| 13 | Timers | 🟡 | Every client and target socket gets a 10 s `SO_RCVTIMEO`/`SO_SNDTIMEO` (also bounds `connect`): a silent client gets 408, a silent target 504, and Ctrl-C can't hang on a stuck worker: [http_proxy.c `set_socket_timeouts`](../proxy_server/http_proxy.c#L398). Planned (stage 3): `timerfd` for periodic stats |
 | 14 | Pthreads essentials | 🟡 | Worker pool, `pthread_create`/`pthread_join`, a heap params struct per thread: [thread_pool.c](../librequest/src/thread_pool.c#L18). Planned (stage 2): attributes (stack size, guard), `pthread_setname_np`, default size from `sysconf(_SC_NPROCESSORS_ONLN)` |
 | 15 | Synchronization | 🟡 | Mutex + condition variable queue, `while` loop around `pthread_cond_wait`, broadcast on close: [queue.c](../librequest/src/queue.c#L62); `make tsan`. Planned (stage 2): bounded queue with two condvars, `pthread_rwlock` cache, error-checking mutex, lock ordering (idea: a dining-philosophers deadlock demo) |
 | 16 | Thread safety | 🟡 | `getaddrinfo` instead of non-reentrant `gethostbyname`. Planned (stage 2): `__thread` per-worker counters, cancellation cleanup handlers, a dedicated signal thread |
@@ -36,7 +36,7 @@ come from, e.g. `(ch 4)`.
 
 1. ✅ **Memory, limits, debug builds** (ch 2–6, 19)
 2. ⬜ **Threads**: bounded queue, rwlock cache, TLS stats, attributes, affinity (ch 4, 14–17)
-3. ⬜ **Event loop and timers**: `epoll` + `signalfd` + `timerfd`, timeouts (ch 11–13, 18)
+3. ⬜ **Event loop and timers**: `epoll` + `signalfd` + `timerfd` (ch 11–13, 18); socket timeouts done early, after a hung origin froze shutdown
 4. ⬜ **Process model**: supervisor, privileges, capabilities, exec reload, crash handler (ch 1, 7–10, 12)
 
 ## Trying it

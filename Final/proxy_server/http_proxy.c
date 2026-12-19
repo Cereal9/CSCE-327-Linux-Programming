@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include "common.h"
@@ -18,6 +19,11 @@
 #define INITIAL_REQUEST_SIZE 1024     // request buffer starts here and doubles
 #define MAX_REQUEST_SIZE (64 * 1024)  // header block larger than this gets 431
 #define STATUS_PATH "/proxy-status"   // served by the proxy itself, not forwarded
+
+// How long one recv/send/connect may block before the proxy gives up. Without
+// this, a client or target that goes quiet pins a worker thread forever, and
+// shutdown (which joins every worker) never finishes.
+#define IO_TIMEOUT_SECONDS 10
 
 /// @brief The parts of the client's request line the proxy needs.
 struct http_request {
@@ -35,9 +41,11 @@ static char* receive_client_request(int client_socket, size_t* out_len, int* htt
 static bool is_status_request(const char* buffer);
 static void send_status_page(int client_socket);
 static bool parse_http_request(const char* buffer, size_t len, struct http_request* req);
-static int connect_to_target_server(const char* host, const char* port);
+static bool set_socket_timeouts(int fd);
+static bool is_timeout(int err);
+static int connect_to_target_server(const char* host, const char* port, bool* timed_out);
 static bool forward_request(int target_socket, const struct http_request* req);
-static void forward_response(int target_socket, int client_socket);
+static bool forward_response(int target_socket, int client_socket);
 static bool send_all(int fd, const char* data, size_t len);
 static void send_error_response(int client_socket, int code, const char* reason, const char* detail);
 
@@ -57,6 +65,10 @@ void handle_client_request_thread(void* arg) {
  * client_socket; the caller does.
  */
 static void handle_client_request(int client_socket) {
+    if (!set_socket_timeouts(client_socket)) {
+        return;
+    }
+
     size_t len;
     int http_error = 0;
     char* buffer = receive_client_request(client_socket, &len, &http_error);
@@ -64,6 +76,9 @@ static void handle_client_request(int client_socket) {
         if (http_error == 431) {
             send_error_response(client_socket, 431, "Request Header Fields Too Large",
                                 "The request headers exceed the proxy's limit.");
+        } else if (http_error == 408) {
+            send_error_response(client_socket, 408, "Request Timeout",
+                                "The client did not finish sending its request in time.");
         }
         return;
     }
@@ -82,16 +97,22 @@ static void handle_client_request(int client_socket) {
         return;
     }
 
-    int target_socket = connect_to_target_server(req.host, req.port);
+    bool timed_out = false;
+    int target_socket = connect_to_target_server(req.host, req.port, &timed_out);
     if (target_socket < 0) {
-        send_error_response(client_socket, 502, "Bad Gateway",
-                            "The proxy could not connect to the target server.");
+        if (timed_out) {
+            send_error_response(client_socket, 504, "Gateway Timeout",
+                                "The target server did not accept the connection in time.");
+        } else {
+            send_error_response(client_socket, 502, "Bad Gateway",
+                                "The proxy could not connect to the target server.");
+        }
         free(buffer);
         return;
     }
 
-    if (forward_request(target_socket, &req)) {
-        forward_response(target_socket, client_socket);
+    if (forward_request(target_socket, &req) &&
+        forward_response(target_socket, client_socket)) {
         printf("Request completed: %s http://%s:%s%s\n", req.method, req.host, req.port, req.path);
     }
 
@@ -110,7 +131,8 @@ static void handle_client_request(int client_socket) {
  * block if realloc failed).
  *
  * @param out_len set to the number of bytes read
- * @param http_error set to 431 when the headers exceed MAX_REQUEST_SIZE
+ * @param http_error set to 431 when the headers exceed MAX_REQUEST_SIZE,
+ * or 408 when the client goes quiet for IO_TIMEOUT_SECONDS
  * @return a malloc'd, NUL-terminated buffer the caller frees, or NULL
  */
 static char* receive_client_request(int client_socket, size_t* out_len, int* http_error) {
@@ -144,6 +166,12 @@ static char* receive_client_request(int client_socket, size_t* out_len, int* htt
         ssize_t n = recv(client_socket, buffer + total, cap - 1 - total, 0);
         if (n < 0) {
             if (errno == EINTR) continue;
+            if (is_timeout(errno)) {
+                fprintf(stderr, "Client sent nothing for %d s; giving up\n", IO_TIMEOUT_SECONDS);
+                *http_error = 408;
+                free(buffer);
+                return NULL;
+            }
             perror("Failed to receive data from client");
             free(buffer);
             return NULL;
@@ -270,9 +298,10 @@ static bool parse_http_request(const char* buffer, size_t len, struct http_reque
 /**
  * @brief Connects to the target server. Uses getaddrinfo, which (unlike
  * gethostbyname) is safe to call from multiple threads.
+ * @param timed_out set to true if a connect attempt timed out (504, not 502)
  * @return the connected socket, or -1 on failure
  */
-static int connect_to_target_server(const char* host, const char* port) {
+static int connect_to_target_server(const char* host, const char* port, bool* timed_out) {
     struct addrinfo hints = {0};
     hints.ai_family = AF_UNSPEC;      // IPv4 or IPv6
     hints.ai_socktype = SOCK_STREAM;
@@ -288,7 +317,12 @@ static int connect_to_target_server(const char* host, const char* port) {
     for (struct addrinfo* ai = results; ai != NULL; ai = ai->ai_next) {
         sock = socket(ai->ai_family, ai->ai_socktype, ai->ai_protocol);
         if (sock < 0) continue;
-        if (connect(sock, ai->ai_addr, ai->ai_addrlen) == 0) break;
+        // Set before connect(): on Linux SO_SNDTIMEO also bounds connect(),
+        // which then fails with EINPROGRESS (see socket(7)).
+        if (set_socket_timeouts(sock) && connect(sock, ai->ai_addr, ai->ai_addrlen) == 0) break;
+        if (is_timeout(errno)) {
+            *timed_out = true;
+        }
         close(sock);
         sock = -1;
     }
@@ -322,23 +356,58 @@ static bool forward_request(int target_socket, const struct http_request* req) {
 
 /**
  * @brief Relays the target's response to the client until the target
- * closes the connection.
+ * closes the connection. If the target goes quiet before sending
+ * anything, the client gets a 504; once part of the response has been
+ * relayed, a status line can't be sent any more, so the connection is
+ * just closed.
+ * @return true if the whole response was relayed
  */
-static void forward_response(int target_socket, int client_socket) {
+static bool forward_response(int target_socket, int client_socket) {
     char buffer[BUFFER_SIZE];
+    size_t relayed = 0;
     ssize_t n;
 
     while ((n = recv(target_socket, buffer, sizeof(buffer), 0)) != 0) {
         if (n < 0) {
             if (errno == EINTR) continue;
+            if (is_timeout(errno)) {
+                fprintf(stderr, "Target server silent for %d s; giving up\n", IO_TIMEOUT_SECONDS);
+                if (relayed == 0) {
+                    send_error_response(client_socket, 504, "Gateway Timeout",
+                                        "The target server did not respond in time.");
+                }
+                return false;
+            }
             perror("Error receiving data from target server");
-            return;
+            return false;
         }
         if (!send_all(client_socket, buffer, (size_t)n)) {
             perror("Error sending data to client");
-            return;
+            return false;
         }
+        relayed += (size_t)n;
     }
+    return true;
+}
+
+/**
+ * @brief Bounds every blocking recv/send/connect on fd to
+ * IO_TIMEOUT_SECONDS. A timed-out call fails with EAGAIN/EWOULDBLOCK
+ * (EINPROGRESS for connect) instead of blocking forever.
+ */
+static bool set_socket_timeouts(int fd) {
+    struct timeval tv = {.tv_sec = IO_TIMEOUT_SECONDS, .tv_usec = 0};
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) < 0 ||
+        setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) < 0) {
+        perror("setsockopt timeout");
+        return false;
+    }
+    return true;
+}
+
+/// @brief True if err is what a socket call sets when its timeout expires.
+static bool is_timeout(int err) {
+    return err == EAGAIN || err == EWOULDBLOCK || err == EINPROGRESS;
 }
 
 /**
