@@ -3,6 +3,12 @@
 Coursework for **CSCE 327 – Linux Programming** (Spring 2025, Prof. Aloia) — Cesar Real.
 C systems programming: memory, processes, signals, threads, and sockets.
 
+![The final project running: 50 requests through a 4-thread HTTP proxy, then its /proxy-status page](Final/docs/demo.gif)
+
+*The [final project](#final-project): an origin server (top left), the multithreaded proxy in C
+(top right), and a client firing 50 parallel requests through it, then reading the proxy's
+`/proxy-status` page (memory layout, resource limits, malloc stats).*
+
 ## Layout
 
 | Path | What's in it |
